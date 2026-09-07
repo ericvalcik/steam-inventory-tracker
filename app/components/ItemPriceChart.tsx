@@ -15,10 +15,11 @@ import {
   type RangeLabel,
   formatDate,
   getFilteredData,
+  getNiceAxis,
   getXDomain,
   toTimestamp,
 } from "@/lib/chart";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, priceFormatterForStep } from "@/lib/format";
 
 export interface PricePoint {
   date: string;
@@ -59,9 +60,7 @@ export default function ItemPriceChart({ data, buyCents }: Props) {
   // Include the buy price so its reference line is always in view.
   const allValues = [...filtered.map((d) => d.value)];
   if (buyCents !== undefined) allValues.push(buyCents);
-  const minValue = Math.min(...allValues);
-  const maxValue = Math.max(...allValues);
-  const padding = (maxValue - minValue) * 0.1 || maxValue * 0.1 || 1;
+  const yAxis = getNiceAxis(allValues);
 
   return (
     <div>
@@ -107,12 +106,13 @@ export default function ItemPriceChart({ data, buyCents }: Props) {
               interval="preserveStartEnd"
             />
             <YAxis
-              tickFormatter={formatPrice}
+              tickFormatter={priceFormatterForStep(yAxis.step)}
               tick={{ fontSize: 10, fill: "#71717a" }}
               tickLine={false}
               axisLine={false}
               width={60}
-              domain={[minValue - padding, maxValue + padding]}
+              domain={yAxis.domain}
+              ticks={yAxis.ticks}
             />
             <Tooltip content={<CustomTooltip />} />
             {buyCents !== undefined && (

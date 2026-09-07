@@ -15,10 +15,11 @@ import {
   type RangeLabel,
   formatDate,
   getFilteredData,
+  getNiceAxis,
   getXDomain,
   toTimestamp,
 } from "@/lib/chart";
-import { formatWholePrice } from "@/lib/format";
+import { formatWholePrice, priceFormatterForStep } from "@/lib/format";
 
 interface DataPoint {
   date: string;
@@ -66,9 +67,7 @@ export default function InventoryChart({ data }: Props) {
   const allValues = filtered.flatMap((d) =>
     [d.value, d.invested].filter((v): v is number => v !== undefined),
   );
-  const minValue = Math.min(...allValues);
-  const maxValue = Math.max(...allValues);
-  const padding = (maxValue - minValue) * 0.1 || maxValue * 0.1;
+  const yAxis = getNiceAxis(allValues);
 
   return (
     <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 mb-3">
@@ -114,12 +113,13 @@ export default function InventoryChart({ data }: Props) {
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={formatWholePrice}
+            tickFormatter={priceFormatterForStep(yAxis.step)}
             tick={{ fontSize: 10, fill: "#71717a" }}
             tickLine={false}
             axisLine={false}
             width={60}
-            domain={[minValue - padding, maxValue + padding]}
+            domain={yAxis.domain}
+            ticks={yAxis.ticks}
           />
           <Tooltip content={<CustomTooltip />} />
           <Legend

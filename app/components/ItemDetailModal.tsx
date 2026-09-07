@@ -10,20 +10,13 @@ import {
 } from "@/components/ui/dialog";
 import ItemPriceChart, { type PricePoint } from "./ItemPriceChart";
 import { getItemPriceHistory } from "@/app/actions/getItemPriceHistory";
+import type { InventoryItem } from "./InventoryTable";
 import { formatPrice } from "@/lib/format";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  assetid: string;
-  marketHashName: string;
-  imageSrc: string;
-  priceCents: number;
-  // Only meaningful when `hasBuyPrice` — otherwise the table prefills this with
-  // the market price and no real buy price is on record.
-  buyCents: number;
-  hasBuyPrice: boolean;
-  firstSeen: string | null;
+  item: InventoryItem;
 }
 
 function Stat({
@@ -43,17 +36,18 @@ function Stat({
   );
 }
 
-export default function ItemDetailModal({
-  open,
-  onOpenChange,
-  assetid,
-  marketHashName,
-  imageSrc,
-  priceCents,
-  buyCents,
-  hasBuyPrice,
-  firstSeen,
-}: Props) {
+export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
+  const {
+    assetid,
+    marketHashName,
+    imageSrc,
+    priceCents,
+    // `buyCents` is only a real cost basis when `manuallySet` — otherwise the
+    // table prefills it with the market price and nothing is on record.
+    buyCents,
+    manuallySet: hasBuyPrice,
+    firstSeen,
+  } = item;
   const [history, setHistory] = useState<PricePoint[] | null>(null);
 
   // Loaded from the database the first time the modal opens for this item.

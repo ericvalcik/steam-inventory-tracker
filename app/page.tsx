@@ -1,7 +1,9 @@
 export const dynamic = "force-dynamic";
 
 import InventoryChart from "./components/InventoryChart";
-import InventoryRow from "./components/InventoryRow";
+import InventoryTable, {
+  type InventoryItem,
+} from "./components/InventoryTable";
 import {
   getLatestInventory,
   getPortfolioHistory,
@@ -27,6 +29,20 @@ export default async function Home() {
     ]);
 
   const pricedItems = items.filter((item) => item.priceCents !== null);
+
+  const tableItems: InventoryItem[] = pricedItems.map((item) => {
+    const buyEntry = buyPrices.get(item.assetid);
+    return {
+      assetid: item.assetid,
+      marketHashName: item.marketHashName,
+      name: item.name,
+      imageSrc: getIconUrl(item.iconUrl),
+      priceCents: item.priceCents!,
+      buyCents: buyEntry?.buyCents ?? item.priceCents!,
+      manuallySet: buyEntry?.manuallySet ?? false,
+      firstSeen: firstSeenDates.get(item.assetid) ?? null,
+    };
+  });
 
   const investedByDate = new Map(investedHistory.map((p) => [p.date, p.value]));
   const chartData = portfolioHistory.map((p) => ({
@@ -104,48 +120,7 @@ export default async function Home() {
 
         <InventoryChart data={chartData} />
 
-        <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900">
-                <th className="text-left px-4 py-2 font-medium text-zinc-500">
-                  Item
-                </th>
-                <th className="text-left px-4 py-2 font-medium text-zinc-500">
-                  Date Added
-                </th>
-                <th className="text-right px-4 py-2 font-medium text-zinc-500">
-                  Buy Price
-                </th>
-                <th className="text-right px-4 py-2 font-medium text-zinc-500">
-                  Market Price
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {pricedItems.map((item, i) => {
-                const buyEntry = buyPrices.get(item.assetid);
-                const buyInitialCents =
-                  buyEntry?.buyCents ?? item.priceCents ?? 0;
-                const isManuallySet = buyEntry?.manuallySet ?? false;
-                return (
-                  <InventoryRow
-                    key={item.assetid}
-                    assetid={item.assetid}
-                    marketHashName={item.marketHashName}
-                    name={item.name}
-                    imageSrc={getIconUrl(item.iconUrl)}
-                    priceCents={item.priceCents!}
-                    buyCents={buyInitialCents}
-                    manuallySet={isManuallySet}
-                    firstSeen={firstSeenDates.get(item.assetid) ?? null}
-                    isEvenRow={i % 2 === 0}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <InventoryTable items={tableItems} />
       </main>
     </div>
   );

@@ -54,6 +54,64 @@ export function getFilteredData<T extends { date: string }>(
   return inRange;
 }
 
+// Round `range` to a 1/2/5×10ⁿ "nice" number — the values people expect to see
+// on an axis. `round` picks the nearest such number rather than the next one up.
+function niceNum(range: number, round: boolean) {
+  const exponent = Math.floor(Math.log10(range));
+  const fraction = range / Math.pow(10, exponent);
+
+  let niceFraction: number;
+  if (round) {
+    if (fraction < 1.5) niceFraction = 1;
+    else if (fraction < 3) niceFraction = 2;
+    else if (fraction < 7) niceFraction = 5;
+    else niceFraction = 10;
+  } else {
+    if (fraction <= 1) niceFraction = 1;
+    else if (fraction <= 2) niceFraction = 2;
+    else if (fraction <= 5) niceFraction = 5;
+    else niceFraction = 10;
+  }
+
+  return niceFraction * Math.pow(10, exponent);
+}
+
+export interface NiceAxis {
+  domain: [number, number];
+  ticks: number[];
+  /** Gap between ticks, in cents — tells the caller whether cents matter. */
+  step: number;
+}
+
+// Build a Y axis whose ticks land on round values ($400, $425, $450 …) instead
+// of on whatever the data's min/max happen to be.
+export function getNiceAxis(values: number[], tickCount = 5): NiceAxis {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+
+  // A flat series has no range to divide — open a window around the value.
+  const spread = max - min || Math.abs(max) * 0.2 || 1;
+  const step = niceNum(niceNum(spread, false) / (tickCount - 1), true);
+
+  let niceMin = Math.floor(min / step) * step;
+  let niceMax = Math.ceil(max / step) * step;
+  // A value sitting exactly on a tick can collapse the domain to a point.
+  if (niceMin === niceMax) {
+    niceMin -= step;
+    niceMax += step;
+  }
+
+  const ticks: number[] = [];
+  const tickTotal = Math.round((niceMax - niceMin) / step);
+  for (let i = 0; i <= tickTotal; i++) {
+    // Multiply out from niceMin rather than accumulating, so float drift
+    // can't push a tick off its round value.
+    ticks.push(niceMin + i * step);
+  }
+
+  return { domain: [niceMin, niceMax], ticks, step };
+}
+
 // A time axis needs a non-degenerate domain — pad a single point by a day.
 export function getXDomain(timestamps: number[]): [number, number] {
   const first = timestamps.length > 0 ? timestamps[0] : 0;
