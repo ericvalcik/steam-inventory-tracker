@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:csfloat.com)",
+      "Bash(pnpm build:*)",
+      "WebFetch(domain:steamcommunity.com)",
+      "Bash(curl:*)",
+      "mcp__plugin_context7_context7__resolve-library-id",
+      "Bash(pnpm add:*)",
+      "Bash(git:*)",
+      "mcp__plugin_context7_context7__query-docs",
+      "Bash(grep:*)",
+      "mcp__Neon__list_projects",
+      "mcp__Neon__get_connection_string",
+      "Bash(pnpm approve-builds:*)",
+      "Bash(python3:*)",
+      "Bash(pnpm install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(openssl rand:*)",
+      "mcp__playwright__browser_navigate"
+    ]
+  }
+}
