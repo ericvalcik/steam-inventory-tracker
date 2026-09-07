@@ -1,8 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import InventoryChart from "./components/InventoryChart";
-import BuyPriceInput from "./components/BuyPriceInput";
-import ItemName from "./components/ItemName";
+import InventoryRow from "./components/InventoryRow";
 import {
   getLatestInventory,
   getPortfolioHistory,
@@ -11,13 +10,10 @@ import {
   getBuyPrices,
 } from "@/lib/db/queries";
 import { STEAM_ID } from "@/lib/inventory";
+import { formatPrice } from "@/lib/format";
 
 function getIconUrl(iconUrl: string) {
   return `https://community.akamai.steamstatic.com/economy/image/${iconUrl}/96fx96f`;
-}
-
-function formatPrice(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
 }
 
 export default async function Home() {
@@ -133,41 +129,18 @@ export default async function Home() {
                   buyEntry?.buyCents ?? item.priceCents ?? 0;
                 const isManuallySet = buyEntry?.manuallySet ?? false;
                 return (
-                  <tr
+                  <InventoryRow
                     key={item.assetid}
-                    className={`border-b border-zinc-100 dark:border-zinc-800/50 last:border-0 ${
-                      i % 2 === 0
-                        ? "bg-white dark:bg-zinc-950"
-                        : "bg-zinc-50 dark:bg-zinc-900/50"
-                    }`}
-                  >
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-3">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={getIconUrl(item.iconUrl)}
-                          alt={item.name}
-                          width={32}
-                          height={32}
-                          className="shrink-0"
-                        />
-                        <ItemName name={item.marketHashName} />
-                      </div>
-                    </td>
-                    <td className="px-4 py-2 text-zinc-500 whitespace-nowrap">
-                      {firstSeenDates.get(item.assetid) ?? "—"}
-                    </td>
-                    <td className="px-4 py-2">
-                      <BuyPriceInput
-                        assetid={item.assetid}
-                        initialCents={buyInitialCents}
-                        manuallySet={isManuallySet}
-                      />
-                    </td>
-                    <td className="px-4 py-2 text-right font-medium text-emerald-500">
-                      {formatPrice(item.priceCents!)}
-                    </td>
-                  </tr>
+                    assetid={item.assetid}
+                    marketHashName={item.marketHashName}
+                    name={item.name}
+                    imageSrc={getIconUrl(item.iconUrl)}
+                    priceCents={item.priceCents!}
+                    buyCents={buyInitialCents}
+                    manuallySet={isManuallySet}
+                    firstSeen={firstSeenDates.get(item.assetid) ?? null}
+                    isEvenRow={i % 2 === 0}
+                  />
                 );
               })}
             </tbody>

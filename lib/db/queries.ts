@@ -54,6 +54,30 @@ export async function getBuyPrices(
   return new Map(rows.map((r) => [r.assetid, { buyCents: r.buyCents, manuallySet: r.manuallySet }]));
 }
 
+// Price history for a single item, ordered ASC. Dates without a price are
+// skipped so the chart never plots a null point.
+export async function getPriceHistoryForItem(
+  steamId: string,
+  assetid: string
+): Promise<PortfolioPoint[]> {
+  const rows = await db
+    .select({
+      date: inventorySnapshots.snapshotDate,
+      value: inventorySnapshots.priceCents,
+    })
+    .from(inventorySnapshots)
+    .where(
+      and(
+        eq(inventorySnapshots.steamId, steamId),
+        eq(inventorySnapshots.assetid, assetid),
+        isNotNull(inventorySnapshots.priceCents)
+      )
+    )
+    .orderBy(asc(inventorySnapshots.snapshotDate));
+
+  return rows.map((r) => ({ date: r.date, value: r.value! }));
+}
+
 // Invested value per day, ordered ASC
 export async function getInvestedHistory(steamId: string): Promise<PortfolioPoint[]> {
   const rows = await db

@@ -10,6 +10,15 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
+import {
+  RANGES,
+  type RangeLabel,
+  formatDate,
+  getFilteredData,
+  getXDomain,
+  toTimestamp,
+} from "@/lib/chart";
+import { formatWholePrice } from "@/lib/format";
 
 interface DataPoint {
   date: string;
@@ -19,64 +28,6 @@ interface DataPoint {
 
 interface Props {
   data: DataPoint[];
-}
-
-const RANGES = [
-  { label: "7D", days: 7 },
-  { label: "30D", days: 30 },
-  { label: "90D", days: 90 },
-  { label: "1Y", days: 365 },
-  { label: "All", days: null },
-] as const;
-
-function getFilteredData(data: DataPoint[], days: number | null): DataPoint[] {
-  if (days === null) return data;
-  if (data.length === 0) return data;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const startDate = new Date(today);
-  startDate.setDate(today.getDate() - days);
-  const startStr = startDate.toISOString().slice(0, 10);
-
-  const inRange = data.filter((d) => d.date >= startStr);
-  const firstActual = data[0]; // data is sorted ASC
-
-  // If our earliest data is after the range start, prepend a backfill point
-  // at the range start using the oldest values — this draws a flat line back
-  if (firstActual.date > startStr) {
-    return [
-      {
-        date: startStr,
-        value: firstActual.value,
-        invested: firstActual.invested,
-      },
-      ...inRange,
-    ];
-  }
-
-  return inRange;
-}
-
-function formatPrice(cents: number) {
-  return `$${(cents / 100).toFixed(0)}`;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// Parse a YYYY-MM-DD string as local midnight. `new Date(iso)` would parse it
-// as UTC midnight and shift the rendered day in negative-offset timezones.
-function toTimestamp(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).getTime();
-}
-
-function formatDate(ts: number) {
-  return new Date(ts).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "2-digit",
-  });
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -92,7 +43,7 @@ function CustomTooltip({ active, payload, label }: any) {
           className="font-semibold"
         >
           {entry.name === "value" ? "Value" : "Invested"}:{" "}
-          {formatPrice(entry.value)}
+          {formatWholePrice(entry.value)}
         </p>
       ))}
     </div>
@@ -100,7 +51,7 @@ function CustomTooltip({ active, payload, label }: any) {
 }
 
 export default function InventoryChart({ data }: Props) {
-  const [range, setRange] = useState<(typeof RANGES)[number]["label"]>("7D");
+  const [range, setRange] = useState<RangeLabel>("7D");
 
   if (data.length === 0) return null;
 
@@ -110,13 +61,7 @@ export default function InventoryChart({ data }: Props) {
     ts: toTimestamp(d.date),
   }));
 
-  // A time axis needs a non-degenerate domain — pad a single point by a day.
-  const firstTs = filtered.length > 0 ? filtered[0].ts : 0;
-  const lastTs = filtered.length > 0 ? filtered[filtered.length - 1].ts : 0;
-  const xDomain: [number, number] =
-    firstTs === lastTs
-      ? [firstTs - DAY_MS / 2, lastTs + DAY_MS / 2]
-      : [firstTs, lastTs];
+  const xDomain = getXDomain(filtered.map((d) => d.ts));
 
   const allValues = filtered.flatMap((d) =>
     [d.value, d.invested].filter((v): v is number => v !== undefined),
@@ -169,7 +114,7 @@ export default function InventoryChart({ data }: Props) {
             interval="preserveStartEnd"
           />
           <YAxis
-            tickFormatter={formatPrice}
+            tickFormatter={formatWholePrice}
             tick={{ fontSize: 10, fill: "#71717a" }}
             tickLine={false}
             axisLine={false}
