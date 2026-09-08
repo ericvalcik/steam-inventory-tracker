@@ -3,6 +3,12 @@ import { eq, and, count } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { inventorySnapshots, portfolioInvestedHistory, itemBuyPrices } from "@/lib/db/schema";
 import { getInventory, getPriceMap, STEAM_ID } from "@/lib/inventory";
+import { FirecrawlFetchError } from "@/lib/firecrawl";
+
+// Two Firecrawl scrapes, measured at ~2s each, plus the DB work. 60s is the
+// real ceiling for the whole request — scrapeJson's own 60s timeout never
+// fires before this does.
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
@@ -166,8 +172,9 @@ export async function GET(req: NextRequest) {
       investedCents,
     });
   } catch (err) {
+    const kind = err instanceof FirecrawlFetchError ? err.kind : "internal";
     const message = err instanceof Error ? err.message : String(err);
-    console.error("[cron] Fatal error:", message, err instanceof Error ? err.stack : "");
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error(`[cron] Fatal error (kind=${kind}):`, message, err instanceof Error ? err.stack : "");
+    return NextResponse.json({ error: message, kind }, { status: 500 });
   }
 }
