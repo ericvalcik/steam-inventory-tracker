@@ -11,6 +11,7 @@ import {
   Legend,
 } from "recharts";
 import {
+  DEFAULT_RANGE,
   RANGES,
   type RangeLabel,
   formatDate,
@@ -52,7 +53,7 @@ function CustomTooltip({ active, payload, label }: any) {
 }
 
 export default function InventoryChart({ data }: Props) {
-  const [range, setRange] = useState<RangeLabel>("7D");
+  const [range, setRange] = useState<RangeLabel>(DEFAULT_RANGE);
 
   if (data.length === 0) return null;
 

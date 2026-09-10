@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
+  DEFAULT_RANGE,
   RANGES,
   type RangeLabel,
   formatDate,
@@ -47,7 +48,7 @@ function CustomTooltip({ active, payload, label }: any) {
 }
 
 export default function ItemPriceChart({ data, buyCents }: Props) {
-  const [range, setRange] = useState<RangeLabel>("7D");
+  const [range, setRange] = useState<RangeLabel>(DEFAULT_RANGE);
 
   const selectedDays = RANGES.find((r) => r.label === range)!.days;
   const filtered = getFilteredData(data, selectedDays).map((d) => ({

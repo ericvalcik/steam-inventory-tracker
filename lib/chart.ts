@@ -11,6 +11,8 @@ export const RANGES = [
 
 export type RangeLabel = (typeof RANGES)[number]["label"];
 
+export const DEFAULT_RANGE: RangeLabel = "1Y";
+
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Parse a YYYY-MM-DD string as local midnight. `new Date(iso)` would parse it
