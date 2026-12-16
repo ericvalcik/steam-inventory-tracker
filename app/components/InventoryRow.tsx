@@ -1,6 +1,7 @@
 "use client";
 
 import ItemName from "./ItemName";
+import LentTag from "./LentTag";
 import BuyPriceInput from "./BuyPriceInput";
 import type { InventoryItem } from "./InventoryTable";
 import { formatPrice } from "@/lib/format";
@@ -40,6 +41,7 @@ export default function InventoryRow({ item, isEvenRow, onSelect }: Props) {
             className="shrink-0"
           />
           <ItemName name={item.marketHashName} />
+          {item.lent && <LentTag />}
         </div>
       </td>
       <td className="px-4 py-2 text-zinc-500 whitespace-nowrap">

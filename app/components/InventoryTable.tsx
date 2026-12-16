@@ -13,6 +13,7 @@ export interface InventoryItem {
   buyCents: number;
   manuallySet: boolean;
   firstSeen: string | null;
+  lent: boolean;
 }
 
 interface Props {

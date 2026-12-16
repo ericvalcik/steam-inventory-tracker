@@ -2,13 +2,40 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, and, count } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { inventorySnapshots, portfolioInvestedHistory, itemBuyPrices } from "@/lib/db/schema";
-import { getInventory, getPriceMap, STEAM_ID } from "@/lib/inventory";
+import { getLastSnapshotRows } from "@/lib/db/queries";
+import { getInventory, getPriceMap, STEAM_ID, type InventoryItem } from "@/lib/inventory";
+import { LENT_ASSET_IDS } from "@/lib/lent";
 import { FirecrawlFetchError } from "@/lib/firecrawl";
 
 // Two Firecrawl scrapes, measured at ~2s each, plus the DB work. 60s is the
 // real ceiling for the whole request — scrapeJson's own 60s timeout never
 // fires before this does.
 export const maxDuration = 60;
+
+// Lent items that Steam no longer lists, rebuilt from their last snapshot row.
+async function getMissingLentItems(steamItems: InventoryItem[]): Promise<InventoryItem[]> {
+  // An empty response means the fetch went wrong. Adding lent items to it would
+  // record a bogus snapshot holding nothing else.
+  if (steamItems.length === 0) return [];
+
+  const present = new Set(steamItems.map((i) => i.assetid));
+  const rows = await getLastSnapshotRows(
+    STEAM_ID,
+    LENT_ASSET_IDS.filter((id) => !present.has(id))
+  );
+  return rows.map((row) => ({
+    assetid: row.assetid,
+    classid: row.classid,
+    instanceid: row.instanceid,
+    name: row.name,
+    market_hash_name: row.marketHashName,
+    icon_url: row.iconUrl,
+    tradable: row.tradable,
+    marketable: row.marketable,
+    tags: [],
+    amount: row.amount,
+  }));
+}
 
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
@@ -45,11 +72,16 @@ export async function GET(req: NextRequest) {
 
     // Fetch inventory + prices in parallel
     console.log("[cron] Fetching inventory and price map...");
-    const [items, priceMap] = await Promise.all([
+    const [steamItems, priceMap] = await Promise.all([
       getInventory(),
       getPriceMap(),
     ]);
-    console.log(`[cron] Fetched ${items.length} items, ${priceMap.size} prices`);
+    const lentItems = await getMissingLentItems(steamItems);
+    const items = [...steamItems, ...lentItems];
+    console.log(`[cron] Fetched ${steamItems.length} items, ${priceMap.size} prices`);
+    if (lentItems.length > 0) {
+      console.log("[cron] Carrying forward lent items:", lentItems.map((i) => i.market_hash_name));
+    }
     console.log("[cron] Inventory:", items.map((i) => i.market_hash_name));
 
     const itemsWithoutPrice = items.filter((i) => !priceMap.has(i.market_hash_name));
@@ -165,6 +197,7 @@ export async function GET(req: NextRequest) {
       dry,
       date: todayStr,
       total: items.length,
+      lentItems: lentItems.map((i) => i.market_hash_name),
       acquired: acquired.length,
       lost: lostAssetIds.length,
       acquiredItems: acquired.map((i) => i.market_hash_name),

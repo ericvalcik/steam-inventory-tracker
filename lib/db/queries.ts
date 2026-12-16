@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { inventorySnapshots, portfolioInvestedHistory, itemBuyPrices } from "@/lib/db/schema";
-import { and, asc, desc, eq, isNotNull, max, min, sql, sum } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, max, min, sql, sum } from "drizzle-orm";
 
 export type InventoryRow = typeof inventorySnapshots.$inferSelect;
 
@@ -26,6 +26,25 @@ export async function getLatestInventory(steamId: string): Promise<InventoryRow[
       )
     )
     .orderBy(desc(inventorySnapshots.priceCents));
+}
+
+// Most recent snapshot row for each of the given assetids
+export async function getLastSnapshotRows(
+  steamId: string,
+  assetids: string[]
+): Promise<InventoryRow[]> {
+  if (assetids.length === 0) return [];
+
+  return db
+    .selectDistinctOn([inventorySnapshots.assetid])
+    .from(inventorySnapshots)
+    .where(
+      and(
+        eq(inventorySnapshots.steamId, steamId),
+        inArray(inventorySnapshots.assetid, assetids)
+      )
+    )
+    .orderBy(inventorySnapshots.assetid, desc(inventorySnapshots.snapshotDate));
 }
 
 // First seen date per assetid (date the item first appeared in a snapshot)

@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import LentTag from "./LentTag";
 import ItemPriceChart, { type PricePoint } from "./ItemPriceChart";
 import { getItemPriceHistory } from "@/app/actions/getItemPriceHistory";
 import type { InventoryItem } from "./InventoryTable";
@@ -47,6 +48,7 @@ export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
     buyCents,
     manuallySet: hasBuyPrice,
     firstSeen,
+    lent,
   } = item;
   const [history, setHistory] = useState<PricePoint[] | null>(null);
 
@@ -80,7 +82,10 @@ export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
             />
             <div>
               <DialogTitle>{marketHashName}</DialogTitle>
-              <DialogDescription>Added {firstSeen ?? "—"}</DialogDescription>
+              <div className="flex items-center gap-2">
+                <DialogDescription>Added {firstSeen ?? "—"}</DialogDescription>
+                {lent && <LentTag />}
+              </div>
             </div>
           </div>
         </DialogHeader>

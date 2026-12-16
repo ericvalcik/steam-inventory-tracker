@@ -12,6 +12,7 @@ import {
   getBuyPrices,
 } from "@/lib/db/queries";
 import { STEAM_ID } from "@/lib/inventory";
+import { LENT_ASSET_IDS } from "@/lib/lent";
 import { formatPrice } from "@/lib/format";
 
 function getIconUrl(iconUrl: string) {
@@ -41,6 +42,7 @@ export default async function Home() {
       buyCents: buyEntry?.buyCents ?? item.priceCents!,
       manuallySet: buyEntry?.manuallySet ?? false,
       firstSeen: firstSeenDates.get(item.assetid) ?? null,
+      lent: LENT_ASSET_IDS.includes(item.assetid),
     };
   });
 
