@@ -10,7 +10,8 @@ export interface InventoryItem {
   name: string;
   imageSrc: string;
   priceCents: number;
-  buyCents: number;
+  /** Null when the buy price is unknown. */
+  buyCents: number | null;
   manuallySet: boolean;
   firstSeen: string | null;
   lent: boolean;

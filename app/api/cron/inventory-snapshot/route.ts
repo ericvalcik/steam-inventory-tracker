@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and, count } from "drizzle-orm";
+import { isCronAuthorized } from "@/lib/auth";
+import { investedCentsFor } from "@/lib/buyPrice";
 import { db } from "@/lib/db";
-import { inventorySnapshots, portfolioInvestedHistory, itemBuyPrices } from "@/lib/db/schema";
-import { getLastSnapshotRows } from "@/lib/db/queries";
+import { inventorySnapshots, itemBuyPrices } from "@/lib/db/schema";
+import { getLastSnapshotRows, recalculateInvested } from "@/lib/db/queries";
 import { getInventory, getPriceMap, STEAM_ID, type InventoryItem } from "@/lib/inventory";
 import { LENT_ASSET_IDS } from "@/lib/lent";
 import { FirecrawlFetchError } from "@/lib/firecrawl";
@@ -14,10 +16,6 @@ export const maxDuration = 60;
 
 // Lent items that Steam no longer lists, rebuilt from their last snapshot row.
 async function getMissingLentItems(steamItems: InventoryItem[]): Promise<InventoryItem[]> {
-  // An empty response means the fetch went wrong. Adding lent items to it would
-  // record a bogus snapshot holding nothing else.
-  if (steamItems.length === 0) return [];
-
   const present = new Set(steamItems.map((i) => i.assetid));
   const rows = await getLastSnapshotRows(
     STEAM_ID,
@@ -38,8 +36,7 @@ async function getMissingLentItems(steamItems: InventoryItem[]): Promise<Invento
 }
 
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronAuthorized(req.headers.get("authorization"))) {
     console.error("[cron] Unauthorized request");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -76,6 +73,11 @@ export async function GET(req: NextRequest) {
       getInventory(),
       getPriceMap(),
     ]);
+    // An empty response means the fetch went wrong. Recording it would save a
+    // bogus day with nothing invested.
+    if (steamItems.length === 0) {
+      throw new Error("Steam returned no items, nothing recorded");
+    }
     const lentItems = await getMissingLentItems(steamItems);
     const items = [...steamItems, ...lentItems];
     console.log(`[cron] Fetched ${steamItems.length} items, ${priceMap.size} prices`);
@@ -131,8 +133,8 @@ export async function GET(req: NextRequest) {
       priceCents: priceMap.get(item.market_hash_name) ?? null,
     }));
 
-    // Auto-set buy prices for items that don't have a manually-set entry
-    // (new items get today's price; existing non-manual entries also refresh)
+    // Auto-set buy prices for items that don't have an entry yet. Items without
+    // a market price today are left out, so they get the first price that shows up.
     console.log("[cron] Loading existing buy prices...");
     const buyPriceRows = await db
       .select()
@@ -142,23 +144,21 @@ export async function GET(req: NextRequest) {
 
     const buyPriceByAssetid = new Map(buyPriceRows.map((r) => [r.assetid, r]));
 
-    const autoPriceValues = items
-      .filter((item) => !buyPriceByAssetid.has(item.assetid))
-      .map((item) => ({
-        steamId: STEAM_ID,
-        assetid: item.assetid,
-        buyCents: priceMap.get(item.market_hash_name) ?? 0,
-        manuallySet: false,
-      }));
+    const autoPriceValues = items.flatMap((item) => {
+      const buyCents = priceMap.get(item.market_hash_name);
+      if (!buyCents || buyPriceByAssetid.has(item.assetid)) return [];
+      return [{ steamId: STEAM_ID, assetid: item.assetid, buyCents, manuallySet: false }];
+    });
     console.log(`[cron] Auto-pricing ${autoPriceValues.length} new items (no existing entry)`);
 
     // Invested = sum of buy prices for all items currently owned
-    const investedCents = items.reduce((acc, item) => {
-      const entry = buyPriceByAssetid.get(item.assetid);
-      const buyCents = entry?.buyCents ?? priceMap.get(item.market_hash_name) ?? 0;
+    let investedCents = items.reduce((acc, item) => {
+      const buyCents = investedCentsFor(
+        buyPriceByAssetid.get(item.assetid),
+        priceMap.get(item.market_hash_name),
+      );
       return acc + buyCents * item.amount;
     }, 0);
-    console.log(`[cron] Total invested: $${(investedCents / 100).toFixed(2)}`);
 
     if (!dry) {
       const batchSize = 100;
@@ -184,14 +184,16 @@ export async function GET(req: NextRequest) {
       }
 
       console.log("[cron] Recording invested history...");
-      await db
-        .insert(portfolioInvestedHistory)
-        .values({ steamId: STEAM_ID, snapshotDate: todayStr, investedCents })
-        .onConflictDoNothing();
+      // Counted from the saved rows, not today's fetch: a forced second run keeps
+      // the first run's rows, and the two totals in the chart have to match.
+      investedCents =
+        (await recalculateInvested(STEAM_ID, [todayStr])).get(todayStr) ?? investedCents;
       console.log("[cron] Done");
     } else {
       console.log("[cron] Dry run — skipping all DB writes");
     }
+
+    console.log(`[cron] Total invested: $${(investedCents / 100).toFixed(2)}`);
 
     return NextResponse.json({
       dry,

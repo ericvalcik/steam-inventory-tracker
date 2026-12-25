@@ -44,7 +44,8 @@ export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
     imageSrc,
     priceCents,
     // `buyCents` is only a real cost basis when `manuallySet` — otherwise the
-    // table prefills it with the market price and nothing is on record.
+    // table prefills it with the market price and nothing is on record. Null
+    // means the price is unknown.
     buyCents,
     manuallySet: hasBuyPrice,
     firstSeen,
@@ -64,8 +65,8 @@ export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
     };
   }, [open, history, assetid]);
 
-  const pnlCents = priceCents - buyCents;
-  const pnlPercent = buyCents > 0 ? (pnlCents / buyCents) * 100 : 0;
+  const pnlCents = priceCents - (buyCents ?? 0);
+  const pnlPercent = buyCents ? (pnlCents / buyCents) * 100 : 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,10 +93,12 @@ export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
 
         <div className="grid grid-cols-3 gap-2 text-center">
           <Stat label="Buy Price">
-            {hasBuyPrice ? (
+            {hasBuyPrice && buyCents !== null ? (
               <span className="text-indigo-400">{formatPrice(buyCents)}</span>
             ) : (
-              <span className="text-zinc-500 font-normal text-xs">Not set</span>
+              <span className="text-zinc-500 font-normal text-xs">
+                {buyCents === null ? "Unknown" : "Not set"}
+              </span>
             )}
           </Stat>
           <Stat label="Market Price">
@@ -126,7 +129,7 @@ export default function ItemDetailModal({ open, onOpenChange, item }: Props) {
         ) : (
           <ItemPriceChart
             data={history}
-            buyCents={hasBuyPrice ? buyCents : undefined}
+            buyCents={hasBuyPrice ? (buyCents ?? undefined) : undefined}
           />
         )}
       </DialogContent>

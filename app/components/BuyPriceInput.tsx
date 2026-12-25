@@ -2,15 +2,19 @@
 
 import { useTransition, useState } from "react";
 import { updateBuyPrice } from "@/app/actions/updateBuyPrice";
+import { isValidBuyCents, MAX_BUY_CENTS } from "@/lib/buyPrice";
 
 interface Props {
   assetid: string;
-  initialCents: number;
+  /** Null when the buy price is unknown: the field starts empty. */
+  initialCents: number | null;
   manuallySet: boolean;
 }
 
 export default function BuyPriceInput({ assetid, initialCents, manuallySet }: Props) {
-  const [value, setValue] = useState((initialCents / 100).toFixed(2));
+  const [value, setValue] = useState(
+    initialCents === null ? "" : (initialCents / 100).toFixed(2),
+  );
   const [saved, setSaved] = useState(manuallySet);
   const [dirty, setDirty] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -18,7 +22,7 @@ export default function BuyPriceInput({ assetid, initialCents, manuallySet }: Pr
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const cents = Math.round(parseFloat(value) * 100);
-    if (isNaN(cents) || cents < 0) return;
+    if (!isValidBuyCents(cents)) return;
     startTransition(async () => {
       await updateBuyPrice(assetid, cents);
       setSaved(true);
@@ -37,6 +41,8 @@ export default function BuyPriceInput({ assetid, initialCents, manuallySet }: Pr
           type="number"
           step="0.01"
           min="0"
+          max={MAX_BUY_CENTS / 100}
+          placeholder={initialCents === null ? "Unknown" : undefined}
           value={value}
           onChange={(e) => { setValue(e.target.value); setDirty(true); }}
           className={`w-24 pl-5 pr-2 py-1 bg-zinc-100 dark:bg-zinc-800 rounded text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none border ${

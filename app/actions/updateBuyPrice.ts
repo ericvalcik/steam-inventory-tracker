@@ -1,12 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { cookies } from "next/headers";
+import { and, eq } from "drizzle-orm";
+import { isAuthorized } from "@/lib/auth";
+import { isValidBuyCents } from "@/lib/buyPrice";
 import { db } from "@/lib/db";
-import { inventorySnapshots, itemBuyPrices, portfolioInvestedHistory } from "@/lib/db/schema";
+import { recalculateInvested } from "@/lib/db/queries";
+import { inventorySnapshots, itemBuyPrices } from "@/lib/db/schema";
 import { STEAM_ID } from "@/lib/inventory";
 
 export async function updateBuyPrice(assetid: string, buyCents: number) {
+  if (!isAuthorized((await cookies()).get("auth")?.value)) {
+    throw new Error("Unauthorized");
+  }
+  if (!isValidBuyCents(buyCents)) {
+    throw new Error("Invalid buy price");
+  }
+
   // Upsert the buy price
   await db
     .insert(itemBuyPrices)
@@ -27,42 +38,7 @@ export async function updateBuyPrice(assetid: string, buyCents: number) {
       )
     );
 
-  if (affectedDates.length > 0) {
-    const dateList = affectedDates.map((r) => r.snapshotDate);
-
-    // Recalculate invested total per affected date (JOIN with latest buy prices)
-    const recalculated = await db
-      .select({
-        snapshotDate: inventorySnapshots.snapshotDate,
-        investedCents: sql<number>`sum(coalesce(${itemBuyPrices.buyCents}, ${inventorySnapshots.priceCents}, 0) * ${inventorySnapshots.amount})`,
-      })
-      .from(inventorySnapshots)
-      .leftJoin(
-        itemBuyPrices,
-        and(
-          eq(itemBuyPrices.steamId, inventorySnapshots.steamId),
-          eq(itemBuyPrices.assetid, inventorySnapshots.assetid)
-        )
-      )
-      .where(
-        and(
-          eq(inventorySnapshots.steamId, STEAM_ID),
-          inArray(inventorySnapshots.snapshotDate, dateList)
-        )
-      )
-      .groupBy(inventorySnapshots.snapshotDate);
-
-    // Upsert portfolioInvestedHistory for each affected date
-    for (const row of recalculated) {
-      await db
-        .insert(portfolioInvestedHistory)
-        .values({ steamId: STEAM_ID, snapshotDate: row.snapshotDate, investedCents: row.investedCents })
-        .onConflictDoUpdate({
-          target: [portfolioInvestedHistory.steamId, portfolioInvestedHistory.snapshotDate],
-          set: { investedCents: row.investedCents },
-        });
-    }
-  }
+  await recalculateInvested(STEAM_ID, affectedDates.map((r) => r.snapshotDate));
 
   revalidatePath("/");
 }

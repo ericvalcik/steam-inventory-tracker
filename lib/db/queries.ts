@@ -130,3 +130,47 @@ export async function getPortfolioHistory(steamId: string): Promise<PortfolioPoi
 
   return rows.map((r) => ({ date: r.date, value: Number(r.value ?? 0) }));
 }
+
+// Rebuilds the invested total of the given dates from their saved snapshot rows
+// and the current buy prices, and returns the new totals by date. An automatic 0
+// means "unknown", so it counts at market price like a missing entry (see
+// investedCentsFor in lib/buyPrice.ts).
+export async function recalculateInvested(
+  steamId: string,
+  dates: string[]
+): Promise<Map<string, number>> {
+  if (dates.length === 0) return new Map();
+
+  const rows = await db
+    .select({
+      snapshotDate: inventorySnapshots.snapshotDate,
+      investedCents: sql`sum(coalesce(case when ${itemBuyPrices.buyCents} > 0 or ${itemBuyPrices.manuallySet} then ${itemBuyPrices.buyCents} end, ${inventorySnapshots.priceCents}, 0) * ${inventorySnapshots.amount})`.mapWith(Number),
+    })
+    .from(inventorySnapshots)
+    .leftJoin(
+      itemBuyPrices,
+      and(
+        eq(itemBuyPrices.steamId, inventorySnapshots.steamId),
+        eq(itemBuyPrices.assetid, inventorySnapshots.assetid)
+      )
+    )
+    .where(
+      and(
+        eq(inventorySnapshots.steamId, steamId),
+        inArray(inventorySnapshots.snapshotDate, dates)
+      )
+    )
+    .groupBy(inventorySnapshots.snapshotDate);
+
+  for (const { snapshotDate, investedCents } of rows) {
+    await db
+      .insert(portfolioInvestedHistory)
+      .values({ steamId, snapshotDate, investedCents })
+      .onConflictDoUpdate({
+        target: [portfolioInvestedHistory.steamId, portfolioInvestedHistory.snapshotDate],
+        set: { investedCents },
+      });
+  }
+
+  return new Map(rows.map((r) => [r.snapshotDate, r.investedCents]));
+}

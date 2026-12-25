@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAuthorized } from "@/lib/auth";
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -7,8 +8,7 @@ export function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = req.cookies.get("auth")?.value;
-  if (token !== process.env.AUTH_TOKEN) {
+  if (!isAuthorized(req.cookies.get("auth")?.value)) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
 

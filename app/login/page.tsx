@@ -20,7 +20,11 @@ export default async function LoginPage({
             className="w-full px-3 py-2 bg-zinc-800 border border-zinc-700 rounded text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
           />
           {error && (
-            <p className="text-xs text-red-400">Incorrect password.</p>
+            <p className="text-xs text-red-400">
+              {error === "setup"
+                ? "Sign-in isn't set up on this server."
+                : "Incorrect password."}
+            </p>
           )}
           <button
             type="submit"

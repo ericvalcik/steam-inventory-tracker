@@ -11,6 +11,7 @@ import {
   getInvestedHistory,
   getBuyPrices,
 } from "@/lib/db/queries";
+import { investedCentsFor, isUnknownBuyPrice } from "@/lib/buyPrice";
 import { STEAM_ID } from "@/lib/inventory";
 import { LENT_ASSET_IDS } from "@/lib/lent";
 import { formatPrice } from "@/lib/format";
@@ -39,7 +40,9 @@ export default async function Home() {
       name: item.name,
       imageSrc: getIconUrl(item.iconUrl),
       priceCents: item.priceCents!,
-      buyCents: buyEntry?.buyCents ?? item.priceCents!,
+      buyCents: isUnknownBuyPrice(buyEntry)
+        ? null
+        : (buyEntry?.buyCents ?? item.priceCents!),
       manuallySet: buyEntry?.manuallySet ?? false,
       firstSeen: firstSeenDates.get(item.assetid) ?? null,
       lent: LENT_ASSET_IDS.includes(item.assetid),
@@ -59,8 +62,10 @@ export default async function Home() {
   );
 
   const totalInvestedCents = pricedItems.reduce((acc, item) => {
-    const buyEntry = buyPrices.get(item.assetid);
-    const buyCents = buyEntry?.buyCents ?? item.priceCents ?? 0;
+    const buyCents = investedCentsFor(
+      buyPrices.get(item.assetid),
+      item.priceCents,
+    );
     return acc + buyCents * item.amount;
   }, 0);
 
